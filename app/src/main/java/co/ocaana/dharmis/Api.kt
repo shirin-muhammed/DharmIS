@@ -146,7 +146,7 @@ object Api {
                 val alerts = List(list?.length() ?: 0) { i ->
                     val a = list!!.getJSONObject(i)
                     val rs = a.optJSONArray("resp")
-                    Alert(a.getString("node"), a.optString("place"), a.getString("level").uppercase(), now - a.optLong("age") * 1000,
+                    Alert(a.getString("node"), a.optString("place"), a.getString("level").uppercase(), if (a.isNull("since")) now - a.optLong("age") * 1000 else a.getLong("since") * 1000,   // since: when the node reached this level (Premium and Pro servers send it)
                         if (a.isNull("lat")) Double.NaN else a.getDouble("lat"), if (a.isNull("lon")) Double.NaN else a.getDouble("lon"),
                         List(rs?.length() ?: 0) { j -> rs!!.getJSONObject(j).let { Resp(it.optString("who"), it.optString("state"), it.optLong("at") * 1000, it.optBoolean("mine")) } })
                 }
