@@ -39,6 +39,12 @@ fun ago(t: Long): String {
     return if (m < 1) "just now" else if (m < 60) "$m min ago" else if (m < 1440) "${m / 60} h ago" else SimpleDateFormat("d MMM", Locale.getDefault()).format(Date(t))
 }
 
+/** How long an alert has held its level, in minutes: "18 min", "2 h 10 min", "3 d 1 h". */
+fun held(t: Long): String {
+    val m = maxOf(0L, (System.currentTimeMillis() - t) / 60_000)
+    return if (m < 60) "$m min" else if (m < 1440) "${m / 60} h ${m % 60} min" else "${m / 1440} d ${m % 1440 / 60} h"
+}
+
 fun stamp(t: Long): String = SimpleDateFormat("d MMM yyyy, h:mm a", Locale.getDefault()).format(Date(t))
 
 @Composable
@@ -180,7 +186,7 @@ private fun Alerts(onReport: (Alert) -> Unit, onGo: (Alert) -> Unit) {
                     Card(Modifier.fillMaxWidth(), bg = lc.main, border = null, pad = 20.dp) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Box(Modifier.clip(RoundedCornerShape(8.dp)).background(lc.on).padding(horizontal = 10.dp, vertical = 4.dp)) { T(a.level + " ALERT", 12, FontWeight.ExtraBold, lc.main) }
-                            Spacer(Modifier.width(10.dp)); T("since " + SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(a.since)), 13, FontWeight.SemiBold, lc.on)
+                            Spacer(Modifier.width(10.dp)); T("since " + SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(a.since)) + " · " + held(a.since), 13, FontWeight.SemiBold, lc.on)
                         }
                         Spacer(Modifier.height(10.dp))
                         T(a.node, 34, FontWeight.ExtraBold, lc.on)

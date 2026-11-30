@@ -14,7 +14,13 @@ jobs:
         with: { distribution: temurin, java-version: '17' }
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: '8.9' }
+      - name: Signing key
+        env: { KS: '${{ secrets.DHARMIS_KEYSTORE }}' }
+        run: |
+          if [ -n "$KS" ]; then echo "$KS" | base64 -d > "$RUNNER_TEMP/dharmis.jks"; echo "DHARMIS_KS=$RUNNER_TEMP/dharmis.jks" >> "$GITHUB_ENV"
+          else echo "::warning::DHARMIS_KEYSTORE secret is missing, so this build has a throwaway key and will not install over other builds."; fi
       - name: Build debug APK
+        env: { DHARMIS_KS_PASS: '${{ secrets.DHARMIS_KEYSTORE_PASSWORD }}' }
         run: gradle --no-daemon :app:assembleDebug -PbuildNumber=${{ github.run_number }}
       - name: Name the APK
         run: cp app/build/outputs/apk/debug/app-debug.apk DharmIS-${{ github.run_number }}.apk

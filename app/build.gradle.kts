@@ -24,7 +24,13 @@ android {
     buildFeatures { compose = true; buildConfig = true }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     kotlinOptions { jvmTarget = "17" }
-    buildTypes { release { isMinifyEnabled = false } }
+    // One fixed key from the DHARMIS_KEYSTORE secret, so each build installs over the last. Without it Gradle makes a throwaway debug key.
+    val ks = System.getenv("DHARMIS_KS")
+    if (ks != null) signingConfigs.create("fixed") { storeFile = file(ks); storePassword = System.getenv("DHARMIS_KS_PASS"); keyAlias = "dharmis"; keyPassword = System.getenv("DHARMIS_KS_PASS") }
+    buildTypes {
+        release { isMinifyEnabled = false }
+        debug { signingConfigs.findByName("fixed")?.let { signingConfig = it } }
+    }
 }
 
 dependencies {
