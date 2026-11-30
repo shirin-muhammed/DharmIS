@@ -231,12 +231,19 @@ fun Login(onBack: () -> Unit, onDone: () -> Unit) {
                 T("Log in", 30, FontWeight.ExtraBold, lh = 36)
                 T("Use the mobile number and PIN you registered with.", 15, FontWeight.Medium, pal.ink2, lh = 22)
             }
-            Column(Modifier.fillMaxWidth()) { Field("Mobile number", phone, "10-digit number", KeyboardType.Phone) { phone = it.filter(Char::isDigit).take(10) } }
+            // The number is typed on the keypad below, like the PIN, so the phone's own keyboard never opens; digits fill the number first, then the PIN.
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                T("Mobile number", 14, Bold, pal.ink2)
+                val box = RoundedCornerShape(16.dp)
+                Row(Modifier.fillMaxWidth().height(56.dp).clip(box).background(pal.card).border(androidx.compose.foundation.BorderStroke(1.dp, pal.line), box).padding(horizontal = 16.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                    if (phone.isEmpty()) T("10-digit number", 17, FontWeight.Normal, pal.ink3) else T(phone, 17, FontWeight.SemiBold, pal.ink)
+                }
+            }
             T("PIN", 14, Bold, pal.ink2, Modifier.fillMaxWidth())
             PinDots(pin, error.isNotEmpty())
             if (error.isNotEmpty()) T(error, 14, Bold, pal.red)
             if (busy) T("Logging in…", 14, Bold, pal.ink3)
-            NumPad({ d -> if (!busy && pin.length < 4) { pin += d; error = ""; if (pin.length == 4 && phone.length == 10) go() } }) { if (!busy) pin = pin.dropLast(1) }
+            NumPad({ d -> if (!busy) { error = ""; if (phone.length < 10) phone += d else if (pin.length < 4) pin += d; if (pin.length == 4 && phone.length == 10) go() } }) { if (!busy) { if (pin.isNotEmpty()) pin = pin.dropLast(1) else phone = phone.dropLast(1) } }
             T("Forgot your PIN? Ask your control room to reset it.", 13, FontWeight.Medium, pal.ink3)
             Spacer(Modifier.height(12.dp))
         }
