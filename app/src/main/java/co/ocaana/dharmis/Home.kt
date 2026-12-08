@@ -302,6 +302,7 @@ private fun Me() {
     val p = Store.profile.value ?: return
     val mode by Store.themeMode
     var confirm by remember { mutableStateOf(false) }
+    var bug by remember { mutableStateOf(false) }
     val sun = remember { sunTimes(10.5, 76.5, System.currentTimeMillis()) }
     fun clock(t: Long) = SimpleDateFormat("h:mm a", Locale.getDefault()).format(Date(t)).lowercase()
     Column(Modifier.fillMaxSize().padding(20.dp)) {
@@ -338,6 +339,13 @@ private fun Me() {
                     Column { T("Call your range office", 17, FontWeight.Bold); T("${p.range.name} · ${p.range.phone}", 13, FontWeight.Medium, pal.ink3) }
                 }
             }
+            Card(Modifier.fillMaxWidth().clickable { bug = true }, pad = 16.dp) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Rounded.BugReport, null, tint = pal.pri, modifier = Modifier.size(24.dp)); Spacer(Modifier.width(12.dp))
+                    Column { T("Report a problem with the app", 17, FontWeight.Bold); T("Goes to the control room with this phone's details", 13, FontWeight.Medium, pal.ink3) }
+                }
+            }
+            if (bug) BugDialog("Me") { bug = false }
         }
         Spacer(Modifier.height(12.dp))
         BigButton("Sign out", Icons.Rounded.Logout, 1, Modifier.fillMaxWidth()) { confirm = true }

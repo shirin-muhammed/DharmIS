@@ -68,6 +68,7 @@ object Store {
         sp = ctx.getSharedPreferences("dharmis", Context.MODE_PRIVATE)
         file = File(ctx.filesDir, "reports.json")
         photoDir = File(ctx.filesDir, "photos").apply { mkdirs() }
+        Bugs.install(ctx)
         Directory.load(ctx)
         onDuty.value = sp.getBoolean("duty", true)
         rank.value = sp.getString("rank", "rrt")!!

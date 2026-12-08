@@ -34,6 +34,7 @@ class MainActivity : ComponentActivity() {
         Store.resumeTick.value++
         Api.poll()
         Updater.check()
+        Bugs.flush()
     }
 
     // Location is only ever on while a report or the Go map is open, and not while the app is in the background.
