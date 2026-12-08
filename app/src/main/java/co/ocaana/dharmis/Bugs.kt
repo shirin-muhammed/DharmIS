@@ -72,14 +72,20 @@ object Bugs {
      */
     fun checkIn(ctx: Context) {
         if (!Api.enabled) return
-        val sp = ctx.getSharedPreferences("dharmis", Context.MODE_PRIVATE)
-        val id = sp.getString("install_id", null) ?: UUID.randomUUID().toString().replace("-", "").also { sp.edit().putString("install_id", it).apply() }
-        val probs = problems(ctx)
-        val key = probs.joinToString("|") + "#" + BuildConfig.BUILD_NUMBER + "#" + Store.token.isNotBlank() + "#" + Store.rank.value
-        if (key == sp.getString("checkin_key", "") && System.currentTimeMillis() - sp.getLong("checkin_at", 0L) < 12 * 3600_000L) return
-        val body = JSONObject().put("install", id).put("device", device(ctx)).put("problems", JSONArray(probs))
-        thread { val c = Api.sendPhone(body); if (c != null && c in 200..299) sp.edit().putString("checkin_key", key).putLong("checkin_at", System.currentTimeMillis()).apply() }
+        val now = System.currentTimeMillis()
+        if (now - lastCheck < 10 * 60_000L) return   // reopening the app often costs nothing
+        lastCheck = now
+        thread {   // off the main thread; no timers, services or wake locks: it runs only when the app is opened
+            val sp = ctx.getSharedPreferences("dharmis", Context.MODE_PRIVATE)
+            val id = sp.getString("install_id", null) ?: UUID.randomUUID().toString().replace("-", "").also { sp.edit().putString("install_id", it).apply() }
+            val probs = problems(ctx)
+            val key = probs.joinToString("|") + "#" + BuildConfig.BUILD_NUMBER + "#" + Store.token.isNotBlank() + "#" + Store.rank.value
+            if (key == sp.getString("checkin_key", "") && now - sp.getLong("checkin_at", 0L) < 12 * 3600_000L) return@thread
+            val c = Api.sendPhone(JSONObject().put("install", id).put("device", device(ctx)).put("problems", JSONArray(probs)))
+            if (c != null && c in 200..299) sp.edit().putString("checkin_key", key).putLong("checkin_at", now).apply()
+        }
     }
+    @Volatile private var lastCheck = 0L
 
     /** Short plain sentences, each something the control room can ask the person to switch on. Alert-related checks apply only to people who get alerts. */
     fun problems(ctx: Context): List<String> {
@@ -115,7 +121,7 @@ object Bugs {
 
     /** Sends whatever is waiting. Safe to call often. */
     fun flush() {
-        if (!::file.isInitialized || !Api.enabled || sending) return
+        if (!::file.isInitialized || !Api.enabled || sending || !file.exists() || file.length() < 3) return   // nothing waiting: no thread, no network
         sending = true
         thread {
             try {
