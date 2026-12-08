@@ -69,6 +69,7 @@ object Store {
         file = File(ctx.filesDir, "reports.json")
         photoDir = File(ctx.filesDir, "photos").apply { mkdirs() }
         Bugs.install(ctx)
+        Bugs.collectExits(ctx)
         Directory.load(ctx)
         onDuty.value = sp.getBoolean("duty", true)
         rank.value = sp.getString("rank", "rrt")!!

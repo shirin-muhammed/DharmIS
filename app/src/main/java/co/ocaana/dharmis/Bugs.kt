@@ -2,6 +2,7 @@ package co.ocaana.dharmis
 
 import android.Manifest
 import android.app.ActivityManager
+import android.app.ApplicationExitInfo
 import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
@@ -12,16 +13,6 @@ import android.net.NetworkCapabilities
 import android.os.BatteryManager
 import android.os.Build
 import android.os.PowerManager
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.runtime.*
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import org.json.JSONArray
 import org.json.JSONObject
@@ -36,7 +27,8 @@ import java.util.UUID
 import kotlin.concurrent.thread
 
 /**
- * Bug reports to the control site (App bugs tab): what the person writes, or a crash the app catches by itself, with this phone's details.
+ * Silent bug reports to the control site (App bugs tab): crashes and freezes the app catches by itself, with this phone's details.
+ * Nothing is shown to the person (shirin, 2026-12-08: no button, no notice).
  * Kept in a small queue on the phone until the control room has it, because the field often has no signal.
  */
 object Bugs {
@@ -58,10 +50,19 @@ object Bugs {
         }
     }
 
-    /** A report typed by the person. done gets true once the control room has it, false when it waits on the phone for signal. */
-    fun report(ctx: Context, text: String, screen: String, done: (Boolean) -> Unit) {
-        queue(JSONObject().put("kind", "report").put("message", text.take(2000)).put("screen", screen), ctx)
-        flush(done)
+    /** Freezes ("not responding") and native crashes that Android recorded since the last open (Android 11 and later). */
+    fun collectExits(ctx: Context) {
+        if (Build.VERSION.SDK_INT < 30) return
+        try {
+            val sp = ctx.getSharedPreferences("dharmis", Context.MODE_PRIVATE)
+            val since = sp.getLong("bugs_exit_seen", 0L)
+            val list = ctx.getSystemService(ActivityManager::class.java).getHistoricalProcessExitReasons(ctx.packageName, 0, 10)
+            for (e in list.filter { it.timestamp > since && it.reason in setOf(ApplicationExitInfo.REASON_ANR, ApplicationExitInfo.REASON_CRASH_NATIVE) }) {
+                val what = if (e.reason == ApplicationExitInfo.REASON_ANR) "App not responding (froze)" else "Native crash"
+                queue(JSONObject().put("kind", "crash").put("crash", "$what: ${e.description ?: ""}\n" + (e.traceInputStream?.bufferedReader()?.use { it.readText().take(6000) } ?: "")).put("screen", "process exit"), ctx)
+            }
+            list.maxOfOrNull { it.timestamp }?.let { if (it > since) sp.edit().putLong("bugs_exit_seen", it).apply() }
+        } catch (_: Throwable) {}
     }
 
     private fun queue(o: JSONObject, ctx: Context) = synchronized(lock) {
@@ -73,11 +74,10 @@ object Bugs {
     private fun read() = try { if (file.exists()) JSONArray(file.readText()) else JSONArray() } catch (_: Exception) { JSONArray() }
 
     /** Sends whatever is waiting. Safe to call often. */
-    fun flush(done: ((Boolean) -> Unit)? = null) {
-        if (!::file.isInitialized || !Api.enabled || sending) { done?.invoke(false); return }
+    fun flush() {
+        if (!::file.isInitialized || !Api.enabled || sending) return
         sending = true
         thread {
-            var all = true
             try {
                 val a = synchronized(lock) { read() }
                 for (i in 0 until a.length()) {
@@ -85,11 +85,9 @@ object Bugs {
                     val code = Api.sendBug(o)
                     // 2xx: the control room has it. 4xx: it will never be taken, so do not try again. No answer or 5xx: keep it for next time.
                     if (code != null && code in 200..499) synchronized(lock) { val left = read(); file.writeText(JSONArray((0 until left.length()).map { left.getJSONObject(it) }.filter { it.optString("id") != o.optString("id") }).toString()) }
-                    if (code == null || code !in 200..299) all = false
                     if (code == null) break
                 }
-            } catch (_: Exception) { all = false } finally { sending = false }
-            done?.let { d -> android.os.Handler(android.os.Looper.getMainLooper()).post { d(all) } }
+            } catch (_: Exception) { } finally { sending = false }
         }
     }
 
@@ -130,34 +128,4 @@ object Bugs {
         put("uptime_min") { (System.currentTimeMillis() - started) / 60000 }
         return o
     }
-}
-
-/** Me > Report a problem with the app. The phone's details go with it; the person only says what went wrong. */
-@Composable
-fun BugDialog(screen: String, onClose: () -> Unit) {
-    val ctx = androidx.compose.ui.platform.LocalContext.current
-    var text by remember { mutableStateOf("") }
-    var state by remember { mutableStateOf(0) }   // 0 writing, 1 sending, 2 sent, 3 saved on the phone
-    AlertDialog(
-        onDismissRequest = { if (state != 1) onClose() },
-        title = { Text(when (state) { 2 -> "Sent to the control room"; 3 -> "Saved on this phone"; else -> "Report a problem with the app" }) },
-        text = {
-            Column {
-                when (state) {
-                    2 -> Text("Thank you. The control room has your report and this phone's details.")
-                    3 -> Text("The control room could not be reached just now. It is saved and sends by itself when the phone has signal.")
-                    else -> {
-                        Text("Say what you were doing and what went wrong. Your phone model, Android version and app build are sent with it.")
-                        OutlinedTextField(text, { text = it.take(2000) }, Modifier.fillMaxWidth().heightIn(min = 120.dp), enabled = state == 0,
-                            placeholder = { Text("For example: the map stays blank when I tap Go") })
-                    }
-                }
-            }
-        },
-        confirmButton = {
-            if (state >= 2) TextButton(onClick = onClose) { Text("Close") }
-            else TextButton(enabled = state == 0 && text.isNotBlank(), onClick = { state = 1; Bugs.report(ctx.applicationContext, text.trim(), screen) { ok -> state = if (ok) 2 else 3 } }) { Text(if (state == 1) "Sending..." else "Send") }
-        },
-        dismissButton = { if (state == 0) TextButton(onClick = onClose) { Text("Cancel") } },
-    )
 }

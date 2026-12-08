@@ -695,7 +695,6 @@ private fun Me(ro: Ro) {
     val ctx = LocalContext.current
     val p = Store.profile.value
     var confirm by remember { mutableStateOf(false) }
-    var bug by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize()) {
         TopBrand()
         Body(Modifier.weight(1f)) {
@@ -720,10 +719,6 @@ private fun Me(ro: Ro) {
             if (p != null && p.range.phone.isNotBlank()) Surf(Modifier.fillMaxWidth(), click = { dial(ctx, p.range.phone) }) {
                 Row(verticalAlignment = Alignment.CenterVertically) { Icon(Icons.Rounded.Call, null, tint = V4.acc, modifier = Modifier.size(22.dp)); Spacer(Modifier.width(12.dp)); Column { X("Call your range office", 15, FontWeight.Bold); X("${p.range.name} · ${p.range.phone}", 12, FontWeight.Medium, V4.mute) } }
             }
-            Surf(Modifier.fillMaxWidth(), click = { bug = true }) {
-                Row(verticalAlignment = Alignment.CenterVertically) { Icon(Icons.Rounded.BugReport, null, tint = V4.acc, modifier = Modifier.size(22.dp)); Spacer(Modifier.width(12.dp)); Column { X("Report a problem with the app", 15, FontWeight.Bold); X("Goes to the control room with this phone's details", 12, FontWeight.Medium, V4.mute) } }
-            }
-            if (bug) BugDialog("Me (Range Officer)") { bug = false }
         }
         Box(Modifier.fillMaxWidth().padding(20.dp)) { PBtn("Sign out", null, V4.high, Modifier.fillMaxWidth(), Icons.Rounded.Logout, 52) { confirm = true } }
         if (confirm) AlertDialog(
