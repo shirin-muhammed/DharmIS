@@ -4,6 +4,7 @@ import android.Manifest
 import android.app.ActivityManager
 import android.app.ApplicationExitInfo
 import android.app.NotificationManager
+import android.app.usage.UsageStatsManager
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
@@ -63,6 +64,45 @@ object Bugs {
             }
             list.maxOfOrNull { it.timestamp }?.let { if (it > since) sp.edit().putLong("bugs_exit_seen", it).apply() }
         } catch (_: Throwable) {}
+    }
+
+    /**
+     * Silent check-in: this phone's details and what is switched off that alerts need, so the control room can ask for it to be fixed.
+     * Sent when something changed (a new build, a setting flipped, login) or after 12 hours; the person sees nothing.
+     */
+    fun checkIn(ctx: Context) {
+        if (!Api.enabled) return
+        val sp = ctx.getSharedPreferences("dharmis", Context.MODE_PRIVATE)
+        val id = sp.getString("install_id", null) ?: UUID.randomUUID().toString().replace("-", "").also { sp.edit().putString("install_id", it).apply() }
+        val probs = problems(ctx)
+        val key = probs.joinToString("|") + "#" + BuildConfig.BUILD_NUMBER + "#" + Store.token.isNotBlank() + "#" + Store.rank.value
+        if (key == sp.getString("checkin_key", "") && System.currentTimeMillis() - sp.getLong("checkin_at", 0L) < 12 * 3600_000L) return
+        val body = JSONObject().put("install", id).put("device", device(ctx)).put("problems", JSONArray(probs))
+        thread { val c = Api.sendPhone(body); if (c != null && c in 200..299) sp.edit().putString("checkin_key", key).putLong("checkin_at", System.currentTimeMillis()).apply() }
+    }
+
+    /** Short plain sentences, each something the control room can ask the person to switch on. Alert-related checks apply only to people who get alerts. */
+    fun problems(ctx: Context): List<String> {
+        val out = ArrayList<String>()
+        fun chk(msg: String, bad: () -> Boolean) { try { if (bad()) out.add(msg) } catch (_: Throwable) {} }
+        val nm = ctx.getSystemService(NotificationManager::class.java)
+        val alerts = Store.alertUser && Store.token.isNotBlank()
+        chk("Google Play services is missing or out of date, so the siren push cannot reach this phone") { alerts && com.google.android.gms.common.GoogleApiAvailability.getInstance().isGooglePlayServicesAvailable(ctx) != com.google.android.gms.common.ConnectionResult.SUCCESS }
+        chk("Notifications are switched off for DharmIS, so no alert can show") { alerts && !nm.areNotificationsEnabled() }
+        chk("The High alert (siren) notification channel is switched off") { alerts && Build.VERSION.SDK_INT >= 26 && nm.getNotificationChannel("alert_siren_v1")?.importance == NotificationManager.IMPORTANCE_NONE }
+        chk("The High alert sound is turned down, so it will not ring loudly") { alerts && Build.VERSION.SDK_INT >= 26 && (nm.getNotificationChannel("alert_siren_v1")?.importance ?: NotificationManager.IMPORTANCE_HIGH) in 1 until NotificationManager.IMPORTANCE_HIGH }
+        chk("The Medium alert notification channel is switched off") { alerts && Build.VERSION.SDK_INT >= 26 && nm.getNotificationChannel("alert_medium_v1")?.importance == NotificationManager.IMPORTANCE_NONE }
+        chk("Do Not Disturb is on, so alerts may be silent") { alerts && nm.currentInterruptionFilter > NotificationManager.INTERRUPTION_FILTER_ALL }
+        chk("Battery saver is on for the app: the phone may stop alerts when idle") { alerts && !ctx.getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(ctx.packageName) }
+        chk("Phone power saving mode is on") { alerts && ctx.getSystemService(PowerManager::class.java).isPowerSaveMode }
+        chk("Background use of the app is restricted by the phone") { alerts && Build.VERSION.SDK_INT >= 28 && ctx.getSystemService(ActivityManager::class.java).isBackgroundRestricted }
+        chk("Data saver is on, so the app may not get alerts in the background") { alerts && ctx.getSystemService(ConnectivityManager::class.java).restrictBackgroundStatus == ConnectivityManager.RESTRICT_BACKGROUND_STATUS_ENABLED }
+        chk("The phone has put the app in a rarely-run group, so alerts may be delayed") { alerts && Build.VERSION.SDK_INT >= 28 && ctx.getSystemService(UsageStatsManager::class.java).appStandbyBucket >= UsageStatsManager.STANDBY_BUCKET_RARE }
+        chk("Location permission is not given, so Go cannot show the way to an alert") { alerts && ContextCompat.checkSelfPermission(ctx, Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED }
+        chk("The app cannot reach the control room") { Store.token.isNotBlank() && !Store.online.value }
+        chk("The phone's time zone is not India time, so alert times will look wrong") { TimeZone.getDefault().getOffset(System.currentTimeMillis()) != 19_800_000 }
+        chk("Less than 200 MB of storage is free") { ctx.filesDir.usableSpace < 200L * 1048576 }
+        return out
     }
 
     private fun queue(o: JSONObject, ctx: Context) = synchronized(lock) {

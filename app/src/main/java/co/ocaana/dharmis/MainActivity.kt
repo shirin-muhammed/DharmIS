@@ -35,6 +35,7 @@ class MainActivity : ComponentActivity() {
         Api.poll()
         Updater.check()
         Bugs.flush()
+        Bugs.checkIn(applicationContext)
     }
 
     // Location is only ever on while a report or the Go map is open, and not while the app is in the background.

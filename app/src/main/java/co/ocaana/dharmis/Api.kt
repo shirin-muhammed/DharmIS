@@ -108,6 +108,9 @@ object Api {
     /** One bug report (Bugs.kt). Returns the HTTP code, or null when the server cannot be reached. Works signed out too. */
     fun sendBug(b: JSONObject): Int? = call("bug", b)?.code
 
+    /** The silent phone check-in (Bugs.checkIn). Returns the HTTP code, or null when the server cannot be reached. Works signed out too. */
+    fun sendPhone(b: JSONObject): Int? = call("phone", b)?.code
+
     private var pushSent = ""
 
     /** Gives the server this phone's Google push address. Safe to call often; does nothing without Firebase set up. */
