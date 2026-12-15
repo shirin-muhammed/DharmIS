@@ -64,12 +64,12 @@ object Notify {
 
     private fun ring(ctx: Context, a: Alert) {
         val nm = ctx.getSystemService(NotificationManager::class.java)
-        val high = a.level == "HIGH"
+        val siren = a.level == "HIGH" || a.level == "MEDIUM"   // 15 Dec 2026: Medium rings the siren too; Low and Safe never reach here
         val text = "${a.level.lowercase().replaceFirstChar { it.uppercase() }} alert" + if (a.place.isNotBlank()) " · ${a.place}" else ""
         nm.cancel(a.node.hashCode())   // a Medium notification is replaced, not silently updated, when the node reaches High
-        val b = NotificationCompat.Builder(ctx, if (high) SIREN else MEDIUM).setSmallIcon(android.R.drawable.ic_dialog_alert)
+        val b = NotificationCompat.Builder(ctx, if (siren) SIREN else MEDIUM).setSmallIcon(android.R.drawable.ic_dialog_alert)
             .setContentTitle(a.node).setContentText(text).setAutoCancel(true).setContentIntent(open(ctx))
-        if (high) b.setCategory(NotificationCompat.CATEGORY_ALARM).setPriority(NotificationCompat.PRIORITY_MAX)
+        if (siren) b.setCategory(NotificationCompat.CATEGORY_ALARM).setPriority(NotificationCompat.PRIORITY_MAX)
             .setSound(Uri.parse("android.resource://${ctx.packageName}/${R.raw.siren}")).setOnlyAlertOnce(true)
         else b.setPriority(NotificationCompat.PRIORITY_DEFAULT).setDefaults(NotificationCompat.DEFAULT_SOUND)
         nm.notify(a.node.hashCode(), b.build())
